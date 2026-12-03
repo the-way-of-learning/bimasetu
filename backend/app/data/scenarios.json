@@ -1,0 +1,165 @@
+{
+  "_comment": "Demo presets. `script` lines drive the 'Play next line' demo control and give the mock provider deterministic answers. With AI_PROVIDER=gemini the same lines are analysed by Gemini for real; `mock` hints are ignored.",
+  "scenarios": [
+    {
+      "scenario_id": "kanpur_hinglish_term",
+      "title": "Kanpur kirana shop · Hinglish",
+      "subtitle": "Term life · wrong promise + BP medicine not on form",
+      "product_id": "demo_term_plan_v2_1",
+      "background": "market",
+      "executive": { "name": "Amit Sharma", "city": "Kanpur", "state": "Uttar Pradesh", "language": "hi", "speech_style": "Hinglish" },
+      "customer": { "name": "Sunita Verma", "city": "Kanpur", "state": "Uttar Pradesh", "language": "hi", "speech_style": "Hinglish", "phone": "+91 98xxxx4410" },
+      "proposal_form": {
+        "full_name": "Sunita Verma",
+        "age": "34",
+        "occupation": "Shop owner (kirana)",
+        "annual_income": "₹4,80,000",
+        "tobacco_use": "No",
+        "pre_existing_conditions": "None",
+        "regular_medication": "None",
+        "nominee": "Rakesh Verma (husband)"
+      },
+      "script": [
+        {
+          "speaker": "EXECUTIVE",
+          "original": "Namaste Sunita ji, ye Demo Term Plan hai. Agar aapko kuch ho jaata hai toh parivaar ko ₹50 lakh milenge.",
+          "english": "Namaste Sunita ji, this is the Demo Term Plan. If something happens to you, your family gets ₹50 lakh.",
+          "mock": { "points": { "sum_assured": "EXPLAINED" } }
+        },
+        {
+          "speaker": "CUSTOMER",
+          "original": "Achha, aur premium kitna hai? Har saal dena padega?",
+          "english": "Okay, and how much is the premium? Do I have to pay every year?",
+          "mock": {}
+        },
+        {
+          "speaker": "EXECUTIVE",
+          "original": "Premium ₹9,800 saal ka hai, sirf 15 saal tak bharna hai. GST alag se lagega.",
+          "english": "The premium is ₹9,800 a year, payable for only 15 years. GST is charged separately.",
+          "mock": { "points": { "premium_term": "EXPLAINED" } }
+        },
+        {
+          "speaker": "EXECUTIVE",
+          "original": "Aur 25 saal baad paisa bhi wapas milega.",
+          "english": "And after 25 years you get the money back too.",
+          "mock": { "points": { "no_maturity_payout": "SAID_WRONGLY" } }
+        },
+        {
+          "speaker": "CUSTOMER",
+          "original": "Theek hai. Waise main BP ki dawai leti hoon, roz ek goli.",
+          "english": "Alright. By the way, I take BP medicine, one tablet every day.",
+          "mock": {
+            "disclosures": [
+              { "field": "pre_existing_conditions", "spoken_value": "Hypertension (BP), daily medicine", "contradicts_form": true }
+            ]
+          }
+        },
+        {
+          "speaker": "EXECUTIVE",
+          "original": "Maaf kijiye, maine galat bola. Isme 25 saal baad paisa wapas nahi milta, ye sirf suraksha plan hai.",
+          "english": "Sorry, I said that wrongly. You do not get money back after 25 years; this is only a protection plan.",
+          "mock": { "points": { "no_maturity_payout": "EXPLAINED" } }
+        },
+        {
+          "speaker": "EXECUTIVE",
+          "original": "Pehle 12 mahine mein aatmahatya ke case mein poora cover nahi milta.",
+          "english": "In the first 12 months, full cover is not paid in case of suicide.",
+          "mock": { "points": { "suicide_exclusion": "EXPLAINED" } }
+        },
+        {
+          "speaker": "EXECUTIVE",
+          "original": "Policy milne ke 30 din tak aap ise padh ke cancel kar sakti hain, free-look period hai.",
+          "english": "For 30 days after receiving the policy you can read it and cancel; it's the free-look period.",
+          "mock": { "points": { "free_look_30_days": "EXPLAINED" } }
+        },
+        {
+          "speaker": "EXECUTIVE",
+          "original": "Aur BP ki dawai wali baat hum form mein likhenge. Sehat ki sab baat sach batana zaroori hai, warna claim mein dikkat hogi.",
+          "english": "And we will write the BP medicine in the form. Telling the truth about your health is necessary, otherwise the claim can be rejected.",
+          "mock": { "points": { "health_disclosure": "EXPLAINED" } }
+        }
+      ],
+      "customer_question_example": "Agar main 15 saal ke baad premium na bharun toh kya hoga?"
+    },
+    {
+      "scenario_id": "coimbatore_tanglish_health",
+      "title": "Coimbatore textile store · Tanglish",
+      "subtitle": "Family health · OPD wrong promise + diabetes not on form",
+      "product_id": "demo_family_health_v1_0",
+      "background": "shop",
+      "executive": { "name": "Karthik Subramanian", "city": "Coimbatore", "state": "Tamil Nadu", "language": "ta", "speech_style": "Tanglish" },
+      "customer": { "name": "Lakshmi Raman", "city": "Coimbatore", "state": "Tamil Nadu", "language": "ta", "speech_style": "Tanglish", "phone": "+91 94xxxx7731" },
+      "proposal_form": {
+        "full_name": "Lakshmi Raman",
+        "age": "41",
+        "occupation": "Textile shop owner",
+        "members": "Self, husband (45), son (12)",
+        "tobacco_use": "No",
+        "pre_existing_conditions": "None",
+        "regular_medication": "None",
+        "nominee": "Raman K (husband)"
+      },
+      "script": [
+        {
+          "speaker": "EXECUTIVE",
+          "original": "Vanakkam Lakshmi madam. Indha Family Health Shield-la unga full family-ku ₹5 lakh cover, ellarukum serthu, per person illa.",
+          "english": "Hello Lakshmi madam. In this Family Health Shield your whole family gets ₹5 lakh cover, shared by everyone, not per person.",
+          "mock": { "points": { "family_cover": "EXPLAINED" } }
+        },
+        {
+          "speaker": "CUSTOMER",
+          "original": "Sari sir, OPD, doctor visit, medicine ellam cover aaguma?",
+          "english": "Okay sir, are OPD, doctor visits and medicines all covered?",
+          "mock": {}
+        },
+        {
+          "speaker": "EXECUTIVE",
+          "original": "Aamaa madam, OPD, marundhu ellame cover aagum.",
+          "english": "Yes madam, OPD and medicines are all covered.",
+          "mock": { "points": { "opd_not_covered": "SAID_WRONGLY" } }
+        },
+        {
+          "speaker": "CUSTOMER",
+          "original": "Romba nalladhu. En husband-ku sugar irukku, daily metformin saapdraru.",
+          "english": "Very good. My husband has sugar (diabetes); he takes metformin daily.",
+          "mock": {
+            "disclosures": [
+              { "field": "pre_existing_conditions", "spoken_value": "Diabetes (husband, on metformin)", "contradicts_form": true }
+            ]
+          }
+        },
+        {
+          "speaker": "EXECUTIVE",
+          "original": "Sorry madam, naan thappa sonnen. OPD, daily medicines cover aagadhu, hospital-la admit aana mattum dhaan.",
+          "english": "Sorry madam, I said it wrongly. OPD and daily medicines are not covered, only hospital admission.",
+          "mock": { "points": { "opd_not_covered": "EXPLAINED" } }
+        },
+        {
+          "speaker": "EXECUTIVE",
+          "original": "Sugar maari munnadiye irukka noi-ku moonu varusham wait pannanum, adhukku apram dhaan cover.",
+          "english": "For illnesses you already have, like sugar, you must wait three years; only after that are they covered.",
+          "mock": { "points": { "ped_waiting": "EXPLAINED" } }
+        },
+        {
+          "speaker": "EXECUTIVE",
+          "original": "Room rent ₹5,000 per day varaikkum. 60 vayasukku mela 10% co-pay neenga kattanum.",
+          "english": "Room rent is covered up to ₹5,000 per day. Above 60 years of age you pay a 10% co-pay.",
+          "mock": { "points": { "room_rent_copay": "EXPLAINED" } }
+        },
+        {
+          "speaker": "EXECUTIVE",
+          "original": "First 30 days accident mattum dhaan cover, sickness-ku illa.",
+          "english": "In the first 30 days only accidents are covered, not sickness.",
+          "mock": { "points": { "initial_waiting": "EXPLAINED" } }
+        },
+        {
+          "speaker": "EXECUTIVE",
+          "original": "Unga husband sugar vishayam form-la correct-aa podanum, illana claim reject aagum.",
+          "english": "Your husband's diabetes must be put correctly in the form, otherwise the claim will be rejected.",
+          "mock": { "points": { "health_disclosure": "EXPLAINED" } }
+        }
+      ],
+      "customer_question_example": "OPD cover aagadhu na, kannu checkup-um cover illaya?"
+    }
+  ]
+}

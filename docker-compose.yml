@@ -1,0 +1,46 @@
+# BimaSetu: production-like stack on one machine.
+#
+#   cp backend/.env.example backend/.env    # set GEMINI_API_KEY
+#   docker compose up --build -d
+#   open http://localhost:8080
+#
+# Only the web container is published. The backend is reachable through it at
+# /api and /ws. All state (SQLite + customer audio) is on the `bimasetu-data`
+# volume. Back it up; it holds customer voice recordings.
+# See docs/DEPLOYMENT.md for TLS, cloud deployment and backups.
+
+name: bimasetu
+
+services:
+  backend:
+    build:
+      context: ./backend
+    image: bimasetu-backend:local
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:8080}
+    volumes:
+      - bimasetu-data:/data
+    expose:
+      - "8000"
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+    image: bimasetu-frontend:local
+    environment:
+      BACKEND_URL: http://backend:8000
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  bimasetu-data:

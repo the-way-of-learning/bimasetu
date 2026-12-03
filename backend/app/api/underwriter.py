@@ -1,4 +1,8 @@
-"""Underwriting queue (wireframe B left rail), judges' telemetry strip, and insights (bonus)."""
+"""Underwriting queue, telemetry strip and insights endpoints.
+
+The queue is the left rail of wireframe B; telemetry feeds the latency / cost
+strip; insights answers plain-language questions over aggregated stats.
+"""
 
 from __future__ import annotations
 
@@ -27,6 +31,7 @@ _STATUS_LABEL = {
 
 @router.get("/underwriter/queue")
 def queue(svc: SessionService = Depends(get_service)) -> dict[str, Any]:
+    """Lists every case for the underwriter, grouped for review."""
     rows = []
     for s in svc.repo.list(limit=10_000):
         lock = compute_lock(s)
@@ -46,7 +51,9 @@ def queue(svc: SessionService = Depends(get_service)) -> dict[str, Any]:
                 "case_no": s.case_no,
                 "group": group,
                 "created_at": s.created_at,
-                "updated_at": s.audit_log[-1]["at"] if s.audit_log else s.created_at,
+                "updated_at": s.audit_log[-1]["at"]
+                if s.audit_log
+                else s.created_at,
                 "decision_note": s.decision_note,
                 "customer": s.customer.name,
                 "language": s.customer.speech_style,
@@ -58,12 +65,15 @@ def queue(svc: SessionService = Depends(get_service)) -> dict[str, Any]:
                 "product": get_product(s.product_id).product_name,
             }
         )
-    return {"rows": rows, "fast_track_count": sum(r["fast_track"] for r in rows)}
+    return {
+        "rows": rows,
+        "fast_track_count": sum(r["fast_track"] for r in rows),
+    }
 
 
 @router.get("/telemetry")
 def telemetry(svc: SessionService = Depends(get_service)) -> dict[str, Any]:
-    """Judges' demo strip: latency and cost across all sessions."""
+    """Returns latency and cost across all sessions (the demo strip)."""
     agg = Metrics()
     background = "unknown"
     for s in svc.repo.list():
@@ -72,20 +82,38 @@ def telemetry(svc: SessionService = Depends(get_service)) -> dict[str, Any]:
         agg.cost_inr += s.metrics.cost_inr
         if s.metrics.background != "unknown" and background == "unknown":
             background = s.metrics.background
-    return {"latency": latency_summary(agg), "cost_inr": round(agg.cost_inr, 2), "background": background}
+    return {
+        "latency": latency_summary(agg),
+        "cost_inr": round(agg.cost_inr, 2),
+        "background": background,
+    }
 
 
 class InsightQuery(BaseModel):
+    """A plain-language insights question."""
+
     question: str = Field(min_length=3, max_length=500)
 
 
 @router.get("/insights/stats")
 def insight_stats(svc: SessionService = Depends(get_service)) -> dict[str, Any]:
+    """Returns the aggregated statistics the insights model sees."""
     return build_stats(svc.repo.list())
 
 
 @router.post("/insights/query")
-async def insight_query(body: InsightQuery, svc: SessionService = Depends(get_service)) -> dict[str, Any]:
+async def insight_query(
+    body: InsightQuery, svc: SessionService = Depends(get_service)
+) -> dict[str, Any]:
+    """Answers a manager's question over aggregated stats.
+
+    Raises:
+        ProviderError: The AI could not answer (502).
+    """
     stats = build_stats(svc.repo.list())
     ans = await svc.provider.insights.answer(body.question, stats)
-    return {"question": body.question, **ans.model_dump(exclude={"usage"}), "provider": svc.provider.name}
+    return {
+        "question": body.question,
+        **ans.model_dump(exclude={"usage"}),
+        "provider": svc.provider.name,
+    }

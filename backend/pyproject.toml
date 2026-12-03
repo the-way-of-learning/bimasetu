@@ -21,12 +21,44 @@ testpaths = ["tests"]
 pythonpath = ["."]
 
 [tool.ruff]
-line-length = 120
+# Google Python Style Guide: 80 columns, 4-space indents, Google docstrings.
+line-length = 80
+target-version = "py312"
+
+[tool.ruff.format]
+quote-style = "double"
+docstring-code-format = true
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP"]
-ignore = ["B008"]  # FastAPI's Depends() in defaults is idiomatic
+select = [
+    "E", "W",   # pycodestyle (PEP 8)
+    "F",        # pyflakes
+    "I",        # import order (Google: stdlib, third-party, local)
+    "N",        # pep8-naming
+    "D",        # docstrings, Google convention
+    "B",        # bugbear
+    "UP",       # pyupgrade
+    "SIM",      # simplify
+    "C4",       # comprehensions
+    "RET",      # return statements
+    "LOG", "G", # logging: no f-strings in log calls, proper logger use
+    "BLE",      # no blind `except Exception` without a reason
+    "S",        # bandit security checks
+    "PLC0415",  # imports at module top (Google style)
+]
+ignore = [
+    "B008",  # FastAPI's Depends() in argument defaults is idiomatic
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["E501"]
-"app/core/trust.py" = ["E501"]  # localized Hindi/Tamil strings
+"tests/*" = ["E501", "D", "S101", "S105", "S106"]
+# Localized Hindi/Tamil sentences shown to customers: kept on one line each.
+"app/core/trust.py" = ["E501"]
+# Prompt text is model input: wrapping it would change what the model reads.
+"app/ai/prompts.py" = ["E501"]

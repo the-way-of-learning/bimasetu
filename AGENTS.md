@@ -40,8 +40,10 @@ Source docs: `problem statement/readme.md`, `problem statement/Theme 3`, `MVP/v1
 ```
 backend/            FastAPI app (Python 3.12, managed with uv)
   app/
-    main.py         App factory, CORS, routers, lifespan
+    main.py         App factory, CORS, routers, lifespan, /api/health + /api/ready
     config.py       All settings (env / .env). AI_PROVIDER switch lives here
+    errors.py       Domain exception hierarchy (HTTP status + stable error code)
+    logging_config.py  One logging setup: text/JSON, request IDs on every line
     domain/         Pydantic models + enums (the shared vocabulary)
     ai/             ⚡ Swappable AI layer
       base.py       Abstract interfaces: ConversationAnalyzer, PrivateAssistant, InsightsEngine
@@ -58,16 +60,21 @@ backend/            FastAPI app (Python 3.12, managed with uv)
       trust.py      Underwriter report, customer summary, Trust Record sealing
     services/       Orchestration (live pipeline, event fan-out, session lifecycle)
     store/          SQLite persistence (JSON documents) + audio clip files
-    api/            REST routers + WebSockets
+    api/            REST routers + WebSockets; middleware.py (request ID, access log),
+                    errors.py (domain error -> JSON response), deps.py
     data/           Policies (.md), demo scenarios, seeded history for insights
   tests/            pytest
-frontend/           React + TypeScript (Vite)
+  Dockerfile        Production image (non-root, single uvicorn worker, /data volume)
+frontend/           React + TypeScript (Vite); Dockerfile + nginx/ for the production image
   src/
     api/            Typed REST + WebSocket clients
     audio/          Mic capture (AudioWorklet → 16 kHz PCM) and PCM playback
     components/     Reusable UI pieces
     pages/          Setup, ExecutiveConsole, Underwriter, CustomerVerify, TrustRecord, Insights
     theme/          Dark (default) / light theme
+docs/               ARCHITECTURE.md, ADR.md + adr/, DEPLOYMENT, CONFIGURATION, OPERATIONS, API
+docker-compose.yml  web (nginx) + backend + data volume
+.github/workflows/  CI: ruff, pytest, frontend lint/build, Docker builds
 ```
 
 ## 4. How to run
@@ -78,11 +85,15 @@ uv sync
 cp .env.example .env          # set GEMINI_API_KEY, or AI_PROVIDER=mock
 uv run uvicorn app.main:app --reload --port 8000
 uv run pytest
+uv run ruff check . && uv run ruff format --check .
 
 # frontend (from frontend/)
 npm install
 npm run dev                    # http://localhost:5173 (proxies /api and /ws to :8000)
 npm run build                  # type-check + production build
+
+# whole stack, production-like (from the repo root)
+docker compose up --build -d   # http://localhost:8080
 ```
 
 ## 5. Conventions
@@ -96,7 +107,16 @@ npm run build                  # type-check + production build
 - Domain enums/strings are shared with the frontend: keep `backend/app/domain/models.py` and
   `frontend/src/api/types.ts` in sync when you change a model.
 - Keep secrets in `backend/.env` (git-ignored). Never log API keys or raw customer PII beyond the demo data.
-- Prefer small, typed functions; `ruff`-clean Python; strict TypeScript.
+- **Google Python Style Guide** (PEP 8), enforced by ruff: 80 columns, Google docstrings, imports at
+  the top. `ruff check` and `ruff format --check` must pass (CI enforces them). See CONTRIBUTING.md.
+- **Errors:** raise `app.errors` subclasses (`NotFoundError`, `InvalidTransitionError`,
+  `InvalidInputError`, `SubmissionLockedError`, `ProviderError`, ...), never `HTTPException`. They map
+  to `{"detail", "code", "request_id"}`. Provider SDK/network errors become `ProviderError`.
+- **Logging:** `logging.getLogger(__name__)`, %-style args, IDs and counts only, never PII, transcripts,
+  audio or keys. Request IDs are added automatically.
+- Decisions that change a product rule, boundary, data format, API or deployment get an ADR in
+  `docs/adr/`.
+- Prefer small, typed functions; strict TypeScript.
 - Dev WebSockets connect straight to the backend on :8000 (override with `VITE_WS_ORIGIN`); only `/api` goes through
   the Vite proxy (its ws proxy logs ECONNABORTED noise on every reload).
 - Frontend: dark theme by default, toggle persisted in `localStorage` (`bimasetu_theme`),

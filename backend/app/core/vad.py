@@ -1,13 +1,12 @@
-"""
-Energy-based voice-activity segmenter for the live listening stream.
+"""Energy-based voice-activity segmenter for the live listening stream.
 
-The browser streams raw PCM16 mono 16 kHz. We cut it into utterances (speech followed by
-~700 ms of silence, or a hard cut at 12 s) so each utterance can be analysed and ticked
-while the conversation continues.
+The browser streams raw PCM16 mono 16 kHz. We cut it into utterances (speech
+followed by ~700 ms of silence, or a hard cut at 12 s) so each utterance can be
+analysed and ticked while the conversation continues.
 
-Field resilience: a fixed threshold fails in a noisy kirana shop, so we track an adaptive
-noise floor (slow EMA of quiet-frame energy) and require speech to be clearly above it.
-Pure Python (array module) — no numpy dependency.
+Field resilience: a fixed threshold fails in a noisy kirana shop, so we track an
+adaptive noise floor (slow EMA of quiet-frame energy) and require speech to be
+clearly above it. Pure Python (array module) — no numpy dependency.
 """
 
 from __future__ import annotations
@@ -22,21 +21,29 @@ FRAME_MS = 20
 
 @dataclass
 class Utterance:
-    pcm: bytes  # PCM16 mono
-    start_ms: int  # offset from stream start
+    """One stretch of speech cut from the stream."""
+
+    # PCM16 mono.
+    pcm: bytes
+    # Offset from stream start.
+    start_ms: int
     end_ms: int
-    ended_at: float  # time.perf_counter() when VAD closed the utterance (latency T0)
+    # time.perf_counter() when VAD closed the utterance (latency T0).
+    ended_at: float
 
 
 @dataclass
 class VadSegmenter:
+    """Cuts a PCM16 stream into utterances using an adaptive noise floor."""
+
     sample_rate: int = 16_000
     end_silence_ms: int = 700
     max_utterance_ms: int = 12_000
     min_utterance_ms: int = 400
     min_rms: float = 350.0
     noise_floor: float = 200.0
-    level: float = 0.0  # last frame RMS, normalised 0..1 for the UI meter
+    # Last frame RMS, normalised 0..1 for the UI meter.
+    level: float = 0.0
 
     _buf: bytearray = field(default_factory=bytearray)
     _speech: bytearray = field(default_factory=bytearray)
@@ -53,7 +60,14 @@ class VadSegmenter:
         return self.sample_rate * FRAME_MS // 1000 * 2
 
     def feed(self, chunk: bytes) -> list[Utterance]:
-        """Feed raw PCM bytes; returns any utterances completed by this chunk."""
+        """Feeds raw PCM bytes.
+
+        Args:
+            chunk: Any number of PCM16 mono bytes.
+
+        Returns:
+            The utterances this chunk completed (often none).
+        """
         self._buf.extend(chunk)
         out: list[Utterance] = []
         fb = self._frame_bytes
@@ -72,7 +86,7 @@ class VadSegmenter:
             return [utt] if utt else []
         return []
 
-    # ------------------------------------------------------------------------------
+    # --------------------------------------------------------------------------
     def _process_frame(self, frame: bytes) -> Utterance | None:
         self._frames_seen += 1
         samples = array("h")
@@ -88,13 +102,17 @@ class VadSegmenter:
             if not is_speech:
                 self.noise_floor = 0.95 * self.noise_floor + 0.05 * rms
             self._pre_roll.append(frame)
-            if len(self._pre_roll) > 10:  # 200 ms pre-roll so first syllable isn't clipped
+            if (
+                len(self._pre_roll) > 10
+            ):  # 200 ms pre-roll so first syllable isn't clipped
                 self._pre_roll.pop(0)
             self._onset_frames = self._onset_frames + 1 if is_speech else 0
             if self._onset_frames >= 3:
                 self._in_speech = True
                 self._speech = bytearray(b"".join(self._pre_roll))
-                self._speech_start_frame = self._frames_seen - len(self._pre_roll)
+                self._speech_start_frame = self._frames_seen - len(
+                    self._pre_roll
+                )
                 self._pre_roll.clear()
                 self._silence_frames = 0
             return None
@@ -102,7 +120,10 @@ class VadSegmenter:
         self._speech.extend(frame)
         self._silence_frames = 0 if is_speech else self._silence_frames + 1
         dur_ms = len(self._speech) // 2 * 1000 // self.sample_rate
-        if self._silence_frames * FRAME_MS >= self.end_silence_ms or dur_ms >= self.max_utterance_ms:
+        if (
+            self._silence_frames * FRAME_MS >= self.end_silence_ms
+            or dur_ms >= self.max_utterance_ms
+        ):
             return self._close()
         return None
 
@@ -115,4 +136,9 @@ class VadSegmenter:
         dur_ms = len(pcm) // 2 * 1000 // self.sample_rate
         if dur_ms < self.min_utterance_ms:
             return None
-        return Utterance(pcm=pcm, start_ms=start_ms, end_ms=start_ms + dur_ms, ended_at=time.perf_counter())
+        return Utterance(
+            pcm=pcm,
+            start_ms=start_ms,
+            end_ms=start_ms + dur_ms,
+            ended_at=time.perf_counter(),
+        )

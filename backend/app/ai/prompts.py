@@ -1,5 +1,4 @@
-"""
-Provider-agnostic prompt builders.
+"""Provider-agnostic prompt builders.
 
 Keeping prompts here (not inside app/ai/gemini) means a new provider reuses the exact same
 instructions, so behaviour stays comparable when you switch AI_PROVIDER.
@@ -49,12 +48,30 @@ Never recommend products. Never make underwriting decisions. Output must follow 
 
 
 def analyzer_context_block(ctx: AnalysisContext) -> str:
+    """Renders the per-utterance context sent before the audio or text.
+
+    Args:
+        ctx: Approved wording, checklist state, form and recent turns.
+
+    Returns:
+        A prompt block with the policy grounding and current state as JSON.
+    """
     points = [
-        {"point_id": p.point_id, "clause_id": p.clause_id, "label": p.label, "current_status": p.status.value}
+        {
+            "point_id": p.point_id,
+            "clause_id": p.clause_id,
+            "label": p.label,
+            "current_status": p.status.value,
+        }
         for p in ctx.points
     ]
-    recent = [f"{s.speaker.value}: {s.original}  (EN: {s.english})" for s in ctx.recent[-6:]]
-    focus = next((p for p in ctx.points if p.point_id == ctx.focus_point_id), None)
+    recent = [
+        f"{s.speaker.value}: {s.original}  (EN: {s.english})"
+        for s in ctx.recent[-6:]
+    ]
+    focus = next(
+        (p for p in ctx.points if p.point_id == ctx.focus_point_id), None
+    )
     focus_line = (
         f'FOCUS: the Executive tapped the mic on point {focus.point_id} ({focus.clause_id}, "{focus.label}") '
         "and is explaining it now, then will ask the customer if it is clear."
@@ -135,7 +152,25 @@ eligibility. Record only what the customer said.
 """
 
 
-def needs_context_block(executive: str, customer: str, speech_style: str, lang: str, need_types: dict[str, str]) -> str:
+def needs_context_block(
+    executive: str,
+    customer: str,
+    speech_style: str,
+    lang: str,
+    need_types: dict[str, str],
+) -> str:
+    """Renders the context sent before the needs-conversation audio.
+
+    Args:
+        executive: The Executive's name.
+        customer: The customer's name.
+        speech_style: Expected speech, e.g. "Hinglish".
+        lang: Language code for `summary_local`.
+        need_types: Allowed `looking_for` keys and their labels.
+
+    Returns:
+        A prompt block for the needs summariser.
+    """
     return (
         f"Executive: {executive}. Customer: {customer}. Expected speech: {speech_style}. "
         f"summary_local language code: {lang}.\n"

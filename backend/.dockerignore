@@ -1,0 +1,14 @@
+# Never send secrets, local state or customer audio to the Docker daemon.
+.env
+.env.*
+!.env.example
+.venv/
+var/
+app/data/recordings/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+tests/
+Dockerfile
+.dockerignore

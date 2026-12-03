@@ -14,9 +14,11 @@ os.environ["RECORDINGS_DIR"] = str(_tmp / "recordings")
 
 @pytest.fixture()
 def client():
-    from fastapi.testclient import TestClient
+    # Imported here, not at the top: the environment above must be set
+    # before the app (and its cached settings) is first imported.
+    from fastapi.testclient import TestClient  # noqa: PLC0415
 
-    from app.main import app
+    from app.main import app  # noqa: PLC0415
 
     with TestClient(app) as c:
         yield c

@@ -1,8 +1,10 @@
-"""
-Domain vocabulary shared by every layer (and mirrored in `frontend/src/api/types.ts`).
+"""Domain vocabulary shared by every layer.
+
+Mirrored in `frontend/src/api/types.ts`: change both together.
 
 These are plain Pydantic models: they hold state, they do not make decisions.
-Decisions (what a status may change to, whether the lock is open) live in `app/core/guard.py`.
+Decisions (what a status may change to, whether the lock is open) live in
+`app/core/guard.py`.
 """
 
 from __future__ import annotations
@@ -15,101 +17,141 @@ from pydantic import BaseModel, Field
 
 
 def now_utc() -> datetime:
+    """Returns the current time as a timezone-aware UTC datetime."""
     return datetime.now(UTC)
 
 
-# --------------------------------------------------------------------------------------
+# ------------------------------------------------------------------------------
 # Enums
-# --------------------------------------------------------------------------------------
+# ------------------------------------------------------------------------------
 class Speaker(StrEnum):
+    """Who said an utterance. Only EXECUTIVE speech can change a point."""
+
     EXECUTIVE = "EXECUTIVE"
     CUSTOMER = "CUSTOMER"
     UNKNOWN = "UNKNOWN"
 
 
 class PointStatus(StrEnum):
+    """Status of one must-explain checklist point."""
+
     NOT_EXPLAINED = "NOT_EXPLAINED"
     EXPLAINED = "EXPLAINED"
     SAID_WRONGLY = "SAID_WRONGLY"
 
 
 class AlertKind(StrEnum):
+    """Kinds of alert that keep the submission lock closed until resolved."""
+
     WRONG_PROMISE = "WRONG_PROMISE"
     FORM_MISMATCH = "FORM_MISMATCH"
 
 
 class SessionStatus(StrEnum):
-    LIVE = "LIVE"  # sale in progress, witness listening
-    PAUSED = "PAUSED"  # customer had to leave; resumes later, lock never skipped
-    SUBMITTED = "SUBMITTED"  # sent to underwriting; customer link issued
-    CALLBACK_OPEN = "CALLBACK_OPEN"  # customer raised a question -> Executive/insurer callback
-    CONFIRMED = "CONFIRMED"  # customer confirmed; Trust Record sealed
+    """Lifecycle status of a sale (see `services/session_service.py`)."""
+
+    # Sale in progress, witness listening.
+    LIVE = "LIVE"
+    # Customer had to leave; resumes later, the lock is never skipped.
+    PAUSED = "PAUSED"
+    # Sent to underwriting; customer link issued.
+    SUBMITTED = "SUBMITTED"
+    # Customer raised a question -> Executive / insurer callback.
+    CALLBACK_OPEN = "CALLBACK_OPEN"
+    # Customer confirmed; Trust Record sealed.
+    CONFIRMED = "CONFIRMED"
 
 
 class UnderwriterDecision(StrEnum):
+    """The underwriter's decision. The AI never sets this."""
+
     PENDING = "PENDING"
     ACCEPTED = "ACCEPTED"
     REQUIREMENT_RAISED = "REQUIREMENT_RAISED"
 
 
-# --------------------------------------------------------------------------------------
+# ------------------------------------------------------------------------------
 # Policy knowledge (parsed from data/policies/*.md)
-# --------------------------------------------------------------------------------------
+# ------------------------------------------------------------------------------
 class Clause(BaseModel):
-    clause_id: str  # e.g. "CL-4.2"
+    """One clause of the approved policy wording, e.g. `[CL-4.2]`."""
+
+    # e.g. "CL-4.2"
+    clause_id: str
     title: str
-    point_id: str | None = None  # set when this clause is a must-explain checklist point
+    # Set when this clause is a must-explain checklist point.
+    point_id: str | None = None
     mandatory: bool = False
-    short_label: str  # compact label for the Executive checklist row
+    # Compact label for the Executive checklist row.
+    short_label: str
     rule: str
-    misstatement: str | None = None  # "Common misstatement" / "Wrong-promise trigger"
-    form_check: str | None = None  # how spoken disclosures map to proposal form fields
+    # "Common misstatement" / "Wrong-promise trigger".
+    misstatement: str | None = None
+    # How spoken disclosures map to proposal form fields.
+    form_check: str | None = None
     form_fields: list[str] = Field(default_factory=list)
-    summaries: dict[str, str] = Field(default_factory=dict)  # lang code -> customer summary line
+    # Language code -> customer summary line.
+    summaries: dict[str, str] = Field(default_factory=dict)
 
 
 class ProposalField(BaseModel):
-    """One proposal-form field the Executive fills for this product (declared in the policy frontmatter)."""
+    """One proposal-form field the Executive fills for this product.
+
+    Declared in the policy frontmatter.
+    """
 
     key: str
     label: str
     default: str = ""
-    options: list[str] = Field(default_factory=list)  # non-empty -> rendered as a dropdown
+    # Non-empty -> rendered as a dropdown.
+    options: list[str] = Field(default_factory=list)
 
 
 class Product(BaseModel):
+    """One exact, versioned product with its approved clauses."""
+
     product_id: str
     product_name: str
     version: str
     product_type: str
     insurer_name: str
-    headline: str  # e.g. "₹50 lakh · 25 yrs"
-    category: str = ""  # short name shown on the policy picker, e.g. "Term life"
+    # e.g. "₹50 lakh · 25 yrs"
+    headline: str
+    # Short name shown on the policy picker, e.g. "Term life".
+    category: str = ""
     proposal_fields: list[ProposalField] = Field(default_factory=list)
-    overview: dict[str, list[str]] = Field(default_factory=dict)  # lang -> approved "about your policy" lines
+    # Language -> approved "about your policy" lines.
+    overview: dict[str, list[str]] = Field(default_factory=dict)
     meta: dict[str, Any] = Field(default_factory=dict)
     clauses: list[Clause]
 
     @property
     def checklist(self) -> list[Clause]:
+        """The must-explain clauses, in policy order."""
         return [c for c in self.clauses if c.mandatory and c.point_id]
 
     def clause(self, clause_id: str) -> Clause | None:
+        """Returns the clause with this ID, or None if there is none."""
         return next((c for c in self.clauses if c.clause_id == clause_id), None)
 
     def point(self, point_id: str) -> Clause | None:
+        """Returns the clause behind a checklist point, or None."""
         return next((c for c in self.clauses if c.point_id == point_id), None)
 
 
-# --------------------------------------------------------------------------------------
+# ------------------------------------------------------------------------------
 # Session state
-# --------------------------------------------------------------------------------------
+# ------------------------------------------------------------------------------
 class Party(BaseModel):
+    """A person in the sale: the Executive or the customer."""
+
     name: str
     city: str = ""
     state: str = ""
-    language: str = "hi"  # customer summary language code: hi | ta | bn | en
-    speech_style: str = "Hinglish"  # what is spoken in the shop: Hinglish, Tanglish, ...
+    # Customer summary language code: hi | ta | bn | en.
+    language: str = "hi"
+    # What is spoken in the shop: Hinglish, Tanglish, ...
+    speech_style: str = "Hinglish"
     phone: str = ""
 
 
@@ -120,31 +162,45 @@ class Segment(BaseModel):
     speaker: Speaker
     original: str
     english: str
-    language: str = ""  # e.g. "hi-en" (Hinglish), "ta-en" (Tanglish)
-    offset_ms: int = 0  # ms since session start
-    clip_id: str | None = None  # audio clip on disk (None for typed/simulated input)
-    clip_sha256: str | None = None  # fingerprint of the clip, sealed into the Trust Record
-    latency_ms: int | None = None  # utterance-end -> checklist-updated
-    source: str = "audio"  # audio | text
+    # e.g. "hi-en" (Hinglish), "ta-en" (Tanglish).
+    language: str = ""
+    # Milliseconds since session start.
+    offset_ms: int = 0
+    # Audio clip on disk (None for typed / simulated input).
+    clip_id: str | None = None
+    # Fingerprint of the clip, sealed into the Trust Record.
+    clip_sha256: str | None = None
+    # Utterance end -> checklist updated.
+    latency_ms: int | None = None
+    # audio | text
+    source: str = "audio"
 
 
 class Evidence(BaseModel):
+    """The words (and clip) that justify a point status or an alert."""
+
     segment_id: str
-    quote: str  # original words
+    # Original words.
+    quote: str
     english: str
     offset_ms: int
     clip_id: str | None = None
 
 
 class PointState(BaseModel):
+    """Live state of one must-explain point in a sale."""
+
     point_id: str
     clause_id: str
     label: str
     status: PointStatus = PointStatus.NOT_EXPLAINED
-    corrected: bool = False  # was SAID_WRONGLY, later explained correctly
-    acknowledged: bool = False  # customer confirmed the summary line (after submission, customer page)
-    # In-sale: the CUSTOMER said they understood this point ("haan, samajh gaya") right after the
-    # Executive explained it. Reset if the point is later said wrongly.
+    # Was SAID_WRONGLY, later explained correctly.
+    corrected: bool = False
+    # Customer confirmed the summary line (after submission, customer page).
+    acknowledged: bool = False
+    # In-sale: the CUSTOMER said they understood this point ("haan, samajh
+    # gaya") right after the Executive explained it. Reset if the point is
+    # later said wrongly.
     understood: bool = False
     understood_evidence: Evidence | None = None
     evidence: list[Evidence] = Field(default_factory=list)
@@ -152,23 +208,31 @@ class PointState(BaseModel):
 
 
 class Alert(BaseModel):
+    """A wrong promise or form mismatch that must be resolved before submit."""
+
     id: str
     kind: AlertKind
     point_id: str | None
     clause_id: str
-    message: str  # what went wrong, for the Executive
-    hint: str  # what to say / do to fix it
+    # What went wrong, for the Executive.
+    message: str
+    # What to say / do to fix it.
+    hint: str
     evidence: Evidence | None = None
-    field: str | None = None  # FORM_MISMATCH only
+    # FORM_MISMATCH only.
+    field: str | None = None
     form_value: str | None = None
     spoken_value: str | None = None
     resolved: bool = False
-    resolution: str | None = None  # "Corrected" | "Form updated"
+    # "Corrected" | "Form updated"
+    resolution: str | None = None
     created_at: datetime = Field(default_factory=now_utc)
     resolved_at: datetime | None = None
 
 
 class CallbackCase(BaseModel):
+    """A question the customer raised instead of confirming."""
+
     id: str
     question: str
     created_at: datetime = Field(default_factory=now_utc)
@@ -177,16 +241,21 @@ class CallbackCase(BaseModel):
 
 
 class Confirmation(BaseModel):
-    """The customer's acknowledgement. `mode="voice"` carries their own recorded voice note."""
+    """The customer's acknowledgement.
+
+    `mode="voice"` carries their own recorded voice note.
+    """
 
     channel: str = "WhatsApp"
     confirmed: bool
     at: datetime = Field(default_factory=now_utc)
-    mode: str = "tap"  # voice | tap
+    # voice | tap
+    mode: str = "tap"
     voice_clip_id: str | None = None
     voice_sha256: str | None = None
     voice_seconds: float | None = None
-    transcript: str | None = None  # what the customer said, original language
+    # What the customer said, in the original language.
+    transcript: str | None = None
     english: str | None = None
 
 
@@ -199,47 +268,61 @@ class NeedsLine(BaseModel):
 
 
 class NeedsDiscovery(BaseModel):
-    """
-    The customer saying what they want, recorded BEFORE any policy is chosen.
+    """The customer saying what they want, recorded BEFORE any policy is chosen.
 
-    It is the testament for the policy selection: the Executive picks a policy afterwards, and
-    the underwriter can hear (and the Trust Record seals) what the customer actually asked for.
-    `looking_for` holds insurance TYPES the customer asked about, never a product the AI picked.
+    It is the testament for the policy selection: the Executive picks a policy
+    afterwards, and the underwriter can hear (and the Trust Record seals) what
+    the customer actually asked for. `looking_for` holds insurance TYPES the
+    customer asked about, never a product the AI picked.
     """
 
     id: str
-    consent_at: datetime  # customer agreed to this short recording
+    # Customer agreed to this short recording.
+    consent_at: datetime
     recorded_at: datetime = Field(default_factory=now_utc)
-    clip_id: str | None = None  # discovery/needs_<id>.wav inside the sale folder
+    # discovery/needs_<id>.wav inside the sale folder.
+    clip_id: str | None = None
     clip_sha256: str | None = None
     seconds: float = 0.0
     speech_style: str = ""
     transcript: list[NeedsLine] = Field(default_factory=list)
-    summary: str = ""  # English, for the Executive and the underwriter
-    summary_local: str = ""  # same summary in the customer's language
-    looking_for: list[str] = Field(default_factory=list)  # NEED_TYPES keys, e.g. ["health"]
-    key_facts: list[str] = Field(default_factory=list)  # family, age, budget, worries … (English)
+    # English, for the Executive and the underwriter.
+    summary: str = ""
+    # Same summary in the customer's language.
+    summary_local: str = ""
+    # NEED_TYPES keys, e.g. ["health"].
+    looking_for: list[str] = Field(default_factory=list)
+    # Family, age, budget, worries … (English).
+    key_facts: list[str] = Field(default_factory=list)
 
 
 class Metrics(BaseModel):
+    """Per-sale latency, token and cost counters."""
+
     latencies_ms: list[int] = Field(default_factory=list)
     assistant_latencies_ms: list[int] = Field(default_factory=list)
     cost_inr: float = 0.0
     input_tokens: int = 0
     output_tokens: int = 0
     audio_seconds: float = 0.0
-    background: str = "unknown"  # acoustic condition reported by the analyzer
+    # Acoustic condition reported by the analyzer.
+    background: str = "unknown"
 
 
 class TrustRecord(BaseModel):
+    """The sealed record: one SHA-256 over the canonical payload."""
+
     sha256: str
     sealed_at: datetime
     payload: dict[str, Any]
 
 
 class Session(BaseModel):
+    """One sale, from consent to the sealed Trust Record."""
+
     id: str
-    case_no: str  # human id, e.g. UW-2207
+    # Human ID, e.g. UW-2207.
+    case_no: str
     created_at: datetime = Field(default_factory=now_utc)
     product_id: str
     scenario_id: str | None = None
@@ -247,15 +330,17 @@ class Session(BaseModel):
     customer: Party
     proposal_form: dict[str, str]
     consent_at: datetime | None = None
-    # What the customer asked for before the policy was chosen, and the Executive's reason.
+    # What the customer asked for before the policy was chosen, and the
+    # Executive's reason.
     needs: NeedsDiscovery | None = None
     selection_reason: str = ""
     status: SessionStatus = SessionStatus.LIVE
     points: list[PointState]
     alerts: list[Alert] = Field(default_factory=list)
     transcript: list[Segment] = Field(default_factory=list)
-    # The must-explain point the Executive tapped the mic on and is explaining right now.
-    # A hint for the analyzer (speaker + which point an acknowledgement refers to), never a status.
+    # The must-explain point the Executive tapped the mic on and is explaining
+    # right now. A hint for the analyzer (speaker + which point an
+    # acknowledgement refers to), never a status.
     focus_point_id: str | None = None
     form_history: list[dict[str, Any]] = Field(default_factory=list)
     metrics: Metrics = Field(default_factory=Metrics)
@@ -263,30 +348,39 @@ class Session(BaseModel):
     confirmations: list[Confirmation] = Field(default_factory=list)
     callbacks: list[CallbackCase] = Field(default_factory=list)
     trust_record: TrustRecord | None = None
-    # Folder under app/data/recordings/ holding the full conversation, utterance clips,
-    # the customer's voice confirmation and manifest.json for this sale.
+    # Folder under the recordings directory holding the full conversation,
+    # utterance clips, the customer's voice confirmation and manifest.json.
     recording_folder: str | None = None
-    recording_ms: int = 0  # total conversation audio captured
-    recording_sha256: str | None = None  # fingerprint of conversation.wav at submission
+    # Total conversation audio captured.
+    recording_ms: int = 0
+    # Fingerprint of conversation.wav at submission.
+    recording_sha256: str | None = None
     decision: UnderwriterDecision = UnderwriterDecision.PENDING
     decision_note: str | None = None
-    audit_log: list[dict[str, Any]] = Field(default_factory=list)  # append-only action log
+    # Append-only action log.
+    audit_log: list[dict[str, Any]] = Field(default_factory=list)
 
     def point(self, point_id: str) -> PointState | None:
+        """Returns this sale's state for a checklist point, or None."""
         return next((p for p in self.points if p.point_id == point_id), None)
 
 
-# --------------------------------------------------------------------------------------
+# ------------------------------------------------------------------------------
 # Lock view (computed, never stored)
-# --------------------------------------------------------------------------------------
+# ------------------------------------------------------------------------------
 class LockItem(BaseModel):
-    kind: str  # "POINT" | "WRONG_PROMISE" | "FORM_MISMATCH"
+    """One thing that keeps the submission lock closed."""
+
+    # "POINT" | "WRONG_PROMISE" | "FORM_MISMATCH"
+    kind: str
     ref: str
     clause_id: str
     label: str
 
 
 class LockState(BaseModel):
+    """Whether submission is allowed, and what is still open."""
+
     locked: bool
     open_items: list[LockItem]
     done: int

@@ -30,6 +30,7 @@ Built for **Build with Google Gemini: Voice & Conversational AI — PS 03 Custom
 9. [Testing](#9-testing)
 10. [Guardrails & audit notes](#10-guardrails--audit-notes)
 11. [Limitations & next steps](#11-limitations--next-steps)
+12. [Documentation](#12-documentation)
 
 ---
 
@@ -106,7 +107,20 @@ browser only talks to one origin. Mic access works on `localhost` without HTTPS.
 
 Using `pip` instead of uv: `python -m venv .venv && .venv\Scripts\activate && pip install -e .`.
 
+### Run with Docker (production-like)
+
+```bash
+cp backend/.env.example backend/.env    # set GEMINI_API_KEY (or AI_PROVIDER=mock)
+docker compose up --build -d            # web on http://localhost:8080
+```
+
+Two containers: nginx serving the built frontend and proxying `/api` + `/ws`, and a single-worker
+uvicorn backend with all state on the `bimasetu-data` volume. TLS, cloud targets, backups and
+upgrades: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
 ### Configuration (`backend/.env`)
+
+Every variable is documented in [docs/CONFIGURATION.md](docs/CONFIGURATION.md). The most used:
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -120,6 +134,8 @@ Using `pip` instead of uv: `python -m venv .venv && .venv\Scripts\activate && pi
 | `VAD_*` | see `config.py` | Utterance segmentation (silence 700 ms, max 12 s, …) |
 | `PRICE_*`, `USD_TO_INR` | see `config.py` | Cost-meter estimate |
 | `PUBLIC_APP_URL` | `http://localhost:5173` | Base URL of the customer WhatsApp/SMS link |
+| `ENVIRONMENT` | `development` | `production` makes missing AI credentials fail startup instead of falling back to mock |
+| `LOG_LEVEL`, `LOG_FORMAT` | `INFO`, `text` | `LOG_FORMAT=json` for log collectors (see [docs/OPERATIONS.md](docs/OPERATIONS.md)) |
 
 Model names change often. Run `uv run python -m app.ai.gemini.check` and set the newest Flash and
 Live models that your key can access.
@@ -259,7 +275,8 @@ Trust Record. This folder holds customer voice data: it is git-ignored, so treat
 
 ## 7. API reference
 
-Interactive docs: **http://localhost:8000/docs**
+Interactive docs: **http://localhost:8000/docs**. Full reference, including WebSocket messages and the
+error format (`{"detail", "code", "request_id"}`): [docs/API.md](docs/API.md).
 
 | Method & path | Purpose |
 |---|---|
@@ -292,19 +309,24 @@ Interactive docs: **http://localhost:8000/docs**
 
 ```
 backend/
+  Dockerfile              multi-stage, non-root, single uvicorn worker
   app/
-    main.py               app factory, error → HTTP mapping
+    main.py               app factory, probes (/api/health, /api/ready)
     config.py             every setting (env / .env)
+    errors.py             domain exception hierarchy (HTTP status + stable code)
+    logging_config.py     text/JSON logging with request IDs
     domain/models.py      shared vocabulary (mirrored in frontend/src/api/types.ts)
     ai/  base.py · factory.py · prompts.py · gemini/ · mock/ · openai/
     core/ guard.py · policy_kb.py · vad.py · metrics.py · trust.py · audio.py
     services/ session_service.py · live_pipeline.py · event_bus.py · insights_service.py
     store/repository.py   SQLite sessions
     store/recordings.py   audio files + manifest.json + index.json per sale
-    api/  catalog.py · sessions.py · customer.py · underwriter.py · ws.py
+    api/  catalog.py · needs.py · sessions.py · customer.py · underwriter.py · ws.py
+          middleware.py (request ID + access log) · errors.py (error → HTTP) · deps.py
     data/ policies/*.md · scenarios.json
   tests/                  pytest (core rules + full API flow + assistant barge-in)
 frontend/
+  Dockerfile · nginx/     static build served by nginx, proxies /api and /ws
   public/pcm-recorder-worklet.js   mic → PCM16 16 kHz
   src/
     api/       types.ts · client.ts
@@ -313,7 +335,11 @@ frontend/
     components/ AppShell.tsx · ui.tsx
     pages/     SetupPage · ExecutiveConsole · UnderwriterPage · CustomerVerifyPage · TrustRecordPage · InsightsPage
     theme/     theme.css (dark default + light) · useTheme.ts
+docs/                     architecture, ADRs, deployment, configuration, operations, API
+docker-compose.yml        web + backend + data volume
+.github/workflows/ci.yml  lint, tests, frontend build, Docker images
 AGENTS.md                 rules for coding agents working on this repo
+CONTRIBUTING.md · SECURITY.md · CHANGELOG.md
 MVP/, problem statement/  source briefs and wireframes
 ```
 
@@ -323,17 +349,22 @@ MVP/, problem statement/  source briefs and wireframes
 
 ```bash
 cd backend
-uv run pytest          # 14 tests, offline (mock provider, temp database + temp recordings)
-uv run ruff check app tests
+uv run pytest          # 33 tests, offline (mock provider, temp database + temp recordings)
+uv run ruff check .    # Google Python Style Guide (80 columns, Google docstrings)
+uv run ruff format --check .
 
 cd frontend
+npm run lint
 npm run build          # strict TypeScript type-check + production build
 ```
+
+CI runs all of these, plus both Docker builds, on every push and pull request.
 
 The tests cover: policy parsing, wrong-promise → correction, "customer speech never changes a
 point", ignored hallucinated IDs, the lock with form mismatch, VAD segmentation, percentiles, the
 full Kanpur flow from consent to 423 to form fix, submit, question, callback, confirm and verified
-Trust Record, the Tamil flow with insights, and assistant barge-in over WebSocket.
+Trust Record, the Tamil flow with insights, assistant barge-in over WebSocket, the uniform error body
+and request IDs, upload limits, the readiness probe, JSON logging, and fail-fast production config.
 
 ---
 
@@ -362,3 +393,20 @@ Trust Record, the Tamil flow with insights, and assistant barge-in over WebSocke
 - No authentication or roles in the MVP. Next step: Executive, underwriter and customer OTP login.
 - Insights history is **synthetic**, clearly labelled, and blended with real demo sessions.
 - Policy wordings are **fictional** demo products.
+
+---
+
+## 12. Documentation
+
+| Document | What it covers |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Context, containers, components, key flows, data, cross-cutting concerns |
+| [docs/ADR.md](docs/ADR.md) | Architecture Decision Records: why it is built this way |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Docker Compose, TLS, cloud targets, probes, backups, upgrades, scaling limits |
+| [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Every environment variable |
+| [docs/OPERATIONS.md](docs/OPERATIONS.md) | Logs, request IDs, error codes, runbook |
+| [docs/API.md](docs/API.md) | REST endpoints, WebSocket messages, error format |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Style, logging and error rules, tests, ADR process |
+| [SECURITY.md](SECURITY.md) | Data handled, controls, MVP gaps, reporting a vulnerability |
+| [CHANGELOG.md](CHANGELOG.md) | Release notes |
+| [AGENTS.md](AGENTS.md) | Product rules and conventions for coding agents |

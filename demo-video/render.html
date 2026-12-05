@@ -1,0 +1,474 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>BimaSetu demo render</title>
+<style>
+  html, body { margin: 0; background: #000; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: auto; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+// Renders the BimaSetu demo video: screenshots with zooms, highlight boxes and
+// captions, title cards, the narration and the customer's voice clips.
+// drawAt(t) draws one frame (for review); record() plays it in real time into
+// MediaRecorder and POSTs the file to /save (server.py).
+const W = 1920, H = 1080
+const c = document.getElementById('c')
+const g = c.getContext('2d')
+const FONT = '"Segoe UI", "Inter", system-ui, sans-serif'
+const C = {
+  bg0: '#070b14', bg1: '#101a30', text: '#f4f6fb', dim: '#a9b3c9',
+  accent: '#7c6cff', green: '#34d399', red: '#ff5d6c', amber: '#f5b041', blue: '#60a5fa',
+}
+
+// ---------------------------------------------------------------- timeline
+// Scenes: [start, label]. Segments: what is on screen. Audio: what plays.
+const SCENES = [
+  [0, 'THE PROBLEM'], [29, 'NEW SALE · NEEDS FIRST'], [49, 'LIVE WITNESS'],
+  [87, 'LOCK AND SUBMIT'], [96, 'CUSTOMER CONFIRMS'], [117, 'UNDERWRITER · TRUST RECORD'],
+  [137, 'INSIGHTS'],
+]
+const END = 148
+
+// box: [x, y, w, h] in screenshot pixels; zoom: crop width to end on.
+const SEGS = [
+  { t: 0, card: 'sunita' },
+  { t: 6.5, card: 'rakesh' },
+  { t: 16.7, card: 'stats' },
+  { t: 25.3, card: 'brand' },
+
+  { t: 29, img: 's2_needs_recording', cap: 'Sunita says what she needs, in her own words',
+    focus: [600, 60, 1250] },
+  { t: 32.8, img: 'test_setup', cap: 'New sale in the customer\'s language: Hinglish',
+    box: [236, 328, 330, 52], focus: [150, 90, 1300] },
+  { t: 35.1, img: 'test_setup', cap: 'Needs first, and only with the customer\'s consent',
+    box: [308, 815, 925, 82], focus: [200, 440, 1200], from: [150, 90, 1300] },
+  { t: 37, img: 's2_needs_done', cap: 'Gemini transcribes the need: "Looking for: Term life insurance"',
+    box: [300, 225, 300, 40], focus: [220, 90, 1250], color: C.green },
+  { t: 40.5, img: 's2_carousel', cap: 'The recorded need is the proof behind the policy Amit recommends',
+    focus: [180, 60, 1450] },
+  { t: 44.5, img: 's2_form', cap: 'Proposal form, and every must-explain point with its clause',
+    focus: [900, 60, 1100] },
+  { t: 46.5, img: 's2_consent', cap: 'Recording consent, then Witness starts',
+    focus: [1000, 180, 920] },
+
+  { t: 49, img: 's3_console_start', cap: 'Live witness on the Executive\'s phone. 6 points to explain, submit locked',
+    focus: [180, 80, 1150] },
+  { t: 51.9, img: 's3_explaining', cap: 'Amit taps the mic on a point and explains it',
+    focus: [180, 80, 1150] },
+  { t: 55, img: 's3_explained', cap: 'Every sentence: the Hinglish original, plus English, live',
+    focus: [800, 120, 1000] },
+  { t: 58.2, img: 's3_understood', cap: 'Point ticked: Explained, citing Clause 1.1',
+    box: [234, 443, 540, 440], focus: [150, 200, 1050], color: C.green },
+  { t: 61.5, img: 's3_understood', cap: '"Haan, ye baat clear hai" turns it into Understood',
+    box: [836, 548, 307, 132], focus: [760, 330, 1000], from: [150, 200, 1050], color: C.green },
+  { t: 64.5, img: 's3_mismatch', cap: 'Wrong promise: "25 saal baad paisa bhi wapas milega"',
+    box: [1243, 405, 437, 132], focus: [880, 160, 1000], color: C.red },
+  { t: 68.5, img: 's3_mismatch', cap: 'Flagged red with the exact clause, and how to correct it',
+    box: [234, 345, 540, 147], focus: [150, 220, 1000], from: [880, 160, 1000], color: C.red },
+  { t: 71.9, img: 's3_mismatch', cap: 'Sunita mentions BP tablets. The form says "None": Form mismatch',
+    box: [234, 507, 540, 333], focus: [150, 330, 1050], from: [150, 220, 1000], color: C.amber },
+  { t: 74.7, img: 's3_assistant_listening', cap: 'Amit holds the mic and asks: "Kya baaki hai?"',
+    contain: true },
+  { t: 76.5, img: 's3_assistant', cap: 'The private assistant answers in his earphone, citing the clauses',
+    box: [836, 415, 847, 63], focus: [760, 180, 1050], color: C.accent },
+  { t: 79.3, img: 's3_fixed', cap: 'Only Amit hears it. The AI never speaks to the customer',
+    focus: [180, 80, 1300] },
+  { t: 83.4, img: 's3_fixed', cap: 'Corrected on record, and the form updated with one tap',
+    focus: [150, 60, 1200], from: [180, 80, 1300] },
+
+  { t: 87, img: 's4_ready', cap: 'The server keeps submission locked until every point and flag is done',
+    box: [234, 952, 484, 52], focus: [150, 330, 1150], color: C.green, capTop: true },
+  { t: 91, img: 's4_submitted', cap: 'Submitted: conversation saved, customer link sent',
+    focus: [130, 330, 1150] },
+
+  { t: 96, phone: 's5_customer_top', head: 'Her policy, in Hindi',
+    cap: 'From wording the insurer approved, not AI text' },
+  { t: 99, phone: 's5_customer_points', head: 'What Amit explained',
+    cap: 'Each point again, played in Amit\'s own voice, never an AI voice' },
+  { t: 104, phone: 's5_sealed', head: 'She confirms in her own voice',
+    cap: '"Yes, I understood everything. It is all correct."' },
+  { t: 111.5, phone: 's5_sealed', head: 'Trust Record sealed',
+    cap: 'Her voice note is transcribed, translated and sealed' },
+
+  { t: 117, img: 's6_case_top', cap: 'The underwriter gets it all in English, with 11 checks',
+    box: [1243, 310, 440, 430], focus: [560, 140, 1200], color: C.green },
+  { t: 120, img: 's6_why', cap: 'Why this policy: her recorded needs match the plan chosen',
+    focus: [560, 60, 1250] },
+  { t: 122.9, img: 's6_confirmation', cap: 'Her voice confirmation, and the full conversation',
+    focus: [560, 60, 1250] },
+  { t: 125.9, img: 's6_audit', cap: 'Clause audit, quote by quote. The underwriter decides, not the AI',
+    box: [615, 985, 103, 52], focus: [560, 330, 1250], color: C.green, capTop: true },
+  { t: 129.4, img: 's6_trust_record', cap: 'One Trust Record, SHA-256 sealed: the same copy for both sides',
+    box: [458, 104, 184, 32], focus: [190, 70, 1540], color: C.green },
+
+  { t: 137, img: 's7_answer', cap: 'Insights: which points did Executives in Tamil Nadu miss most?',
+    focus: [200, 60, 1500] },
+  { t: 141, card: 'end' },
+]
+
+const AUDIO = [
+  { t: 0.5, src: 'vo1' }, { t: 29.2, src: 'needs', dur: 3.35 }, { t: 32.8, src: 'vo2' },
+  { t: 49.4, src: 'vo3' }, { t: 87.4, src: 'vo4' }, { t: 96.3, src: 'vo5' },
+  { t: 106.4, src: 'confirm' }, { t: 117.3, src: 'vo6' }, { t: 137.3, src: 'vo7' },
+]
+
+// ---------------------------------------------------------------- loading
+const imgs = {}
+async function loadAll() {
+  const names = [...new Set(SEGS.map((s) => s.img || s.phone).filter(Boolean))]
+  await Promise.all(names.map((n) => new Promise((res, rej) => {
+    const im = new Image()
+    im.onload = () => { imgs[n] = im; res() }
+    im.onerror = rej
+    im.src = `shots/${n}.png`
+  })))
+  await document.fonts.ready
+}
+
+// ---------------------------------------------------------------- helpers
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
+const ease = (x) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2)
+const lerp = (a, b, k) => a + (b - a) * k
+
+function rr(x, y, w, h, r) {
+  g.beginPath()
+  g.moveTo(x + r, y)
+  g.arcTo(x + w, y, x + w, y + h, r)
+  g.arcTo(x + w, y + h, x, y + h, r)
+  g.arcTo(x, y + h, x, y, r)
+  g.arcTo(x, y, x + w, y, r)
+  g.closePath()
+}
+
+function text(s, x, y, size, color = C.text, weight = 600, align = 'left') {
+  g.font = `${weight} ${size}px ${FONT}`
+  g.fillStyle = color
+  g.textAlign = align
+  g.textBaseline = 'alphabetic'
+  g.fillText(s, x, y)
+}
+
+function wrap(s, x, y, maxW, size, lh, color = C.text, weight = 600, align = 'left') {
+  g.font = `${weight} ${size}px ${FONT}`
+  const words = s.split(' ')
+  let line = ''
+  const lines = []
+  for (const w of words) {
+    const t = line ? line + ' ' + w : w
+    if (g.measureText(t).width > maxW && line) { lines.push(line); line = w } else line = t
+  }
+  if (line) lines.push(line)
+  lines.forEach((l, i) => text(l, x, y + i * lh, size, color, weight, align))
+  return lines.length
+}
+
+function background() {
+  const gr = g.createLinearGradient(0, 0, W, H)
+  gr.addColorStop(0, C.bg0)
+  gr.addColorStop(1, C.bg1)
+  g.fillStyle = gr
+  g.fillRect(0, 0, W, H)
+  const glow = g.createRadialGradient(W * 0.78, H * 0.2, 0, W * 0.78, H * 0.2, 900)
+  glow.addColorStop(0, 'rgba(124,108,255,0.18)')
+  glow.addColorStop(1, 'rgba(124,108,255,0)')
+  g.fillStyle = glow
+  g.fillRect(0, 0, W, H)
+}
+
+function sceneAt(t) {
+  let i = 0
+  SCENES.forEach((s, k) => { if (t >= s[0]) i = k })
+  return i
+}
+
+// Crop [x, y, w] (16:9) for an image, clamped inside it.
+function crop(im, r) {
+  const w = clamp(r[2], 400, im.width)
+  const h = w * 9 / 16
+  return [clamp(r[0], 0, im.width - w), clamp(r[1], 0, Math.max(0, im.height - h)), w, h]
+}
+
+// ---------------------------------------------------------------- shots
+function drawShot(s, t, d) {
+  const im = imgs[s.img]
+  // A pan between two regions settles fast; a plain push-in uses the whole shot.
+  const k = ease(clamp(t / (s.from ? 1.1 : d), 0, 1))
+  if (s.contain) {
+    background()
+    const sc = Math.min((W - 160) / im.width, (H - 260) / im.height) * lerp(1, 1.04, k)
+    const w = im.width * sc, h = im.height * sc
+    const x = (W - w) / 2, y = 70 + (H - 260 - h) / 2
+    g.save()
+    g.shadowColor = 'rgba(0,0,0,0.6)'
+    g.shadowBlur = 40
+    rr(x, y, w, h, 18)
+    g.clip()
+    g.drawImage(im, x, y, w, h)
+    g.restore()
+    return
+  }
+  const full = [0, 0, im.width]
+  const to = s.focus || full
+  const from = s.from || [lerp(0, to[0], 0.35), lerp(0, to[1], 0.35), lerp(im.width, to[2], 0.35)]
+  const r = crop(im, [lerp(from[0], to[0], k), lerp(from[1], to[1], k), lerp(from[2], to[2], k)])
+  g.drawImage(im, r[0], r[1], r[2], r[3], 0, 0, W, H)
+  if (s.box) {
+    const sx = W / r[2]
+    const [bx, by, bw, bh] = s.box
+    const x = (bx - r[0]) * sx, y = (by - r[1]) * sx, w = bw * sx, h = bh * sx
+    const a = clamp((t - (s.from ? 1 : 0.5)) / 0.4, 0, 1)
+    const pulse = 0.75 + 0.25 * Math.sin(t * 5)
+    g.save()
+    g.globalAlpha *= a
+    g.strokeStyle = s.color || C.accent
+    g.lineWidth = 5
+    g.shadowColor = s.color || C.accent
+    g.shadowBlur = 30 * pulse
+    rr(x - 10, y - 10, w + 20, h + 20, 16)
+    g.stroke()
+    g.restore()
+  }
+}
+
+function caption(s, t, scene) {
+  if (!s.cap) return
+  const a = clamp((t - 0.15) / 0.35, 0, 1)
+  g.save()
+  g.globalAlpha *= a
+  g.font = `600 40px ${FONT}`
+  const tw = g.measureText(s.cap).width
+  const w = Math.min(tw + 80, W - 160)
+  const x = 80, y = s.capTop ? 100 : H - 175
+  g.fillStyle = 'rgba(8,11,22,0.86)'
+  g.shadowColor = 'rgba(0,0,0,0.5)'
+  g.shadowBlur = 30
+  rr(x, y, w, 118, 20)
+  g.fill()
+  g.shadowBlur = 0
+  g.fillStyle = C.accent
+  rr(x, y, 8, 118, 4)
+  g.fill()
+  text(`${String(scene + 1).padStart(2, '0')}  ${SCENES[scene][1]}`, x + 36, y + 40, 22, '#b9b0ff', 700)
+  wrap(s.cap, x + 36, y + 88, w - 70, 40, 46, C.text, 600)
+  g.restore()
+}
+
+// ---------------------------------------------------------------- phone
+function drawPhone(s, t, scene) {
+  background()
+  const im = imgs[s.phone]
+  const k = ease(clamp(t / 3, 0, 1))
+  const h = 940, w = im.width * h / im.height
+  const x = 360, y = (H - h) / 2 + lerp(14, 0, k)
+  g.save()
+  g.shadowColor = 'rgba(0,0,0,0.7)'
+  g.shadowBlur = 60
+  g.fillStyle = '#05070c'
+  rr(x - 18, y - 18, w + 36, h + 36, 64)
+  g.fill()
+  g.restore()
+  g.strokeStyle = '#2b3550'
+  g.lineWidth = 3
+  rr(x - 18, y - 18, w + 36, h + 36, 64)
+  g.stroke()
+  g.save()
+  rr(x, y, w, h, 48)
+  g.clip()
+  g.drawImage(im, x, y, w, h)
+  g.restore()
+  const a = clamp((t - 0.1) / 0.4, 0, 1)
+  g.save()
+  g.globalAlpha *= a
+  const tx = x + w + 140
+  text(`${String(scene + 1).padStart(2, '0')}  ${SCENES[scene][1]}`, tx, 400, 26, '#b9b0ff', 700)
+  const n = wrap(s.head, tx, 480, 820, 68, 80, C.text, 700)
+  wrap(s.cap, tx, 500 + n * 80, 760, 38, 52, C.dim, 500)
+  g.restore()
+}
+
+// ---------------------------------------------------------------- cards
+function fadeIn(t, at, d = 0.6) { return clamp((t - at) / d, 0, 1) }
+
+function logo(x, y, size) {
+  const gr = g.createLinearGradient(x, y, x + size, y + size)
+  gr.addColorStop(0, '#8b7bff')
+  gr.addColorStop(1, '#5a48e6')
+  g.fillStyle = gr
+  rr(x, y, size, size, size * 0.24)
+  g.fill()
+  g.strokeStyle = '#fff'
+  g.lineWidth = size * 0.09
+  g.lineCap = 'round'
+  g.beginPath()
+  g.moveTo(x + size * 0.24, y + size * 0.66)
+  g.quadraticCurveTo(x + size * 0.5, y + size * 0.18, x + size * 0.76, y + size * 0.66)
+  g.stroke()
+}
+
+function drawCard(s, t) {
+  background()
+  g.save()
+  if (s.card === 'sunita') {
+    g.globalAlpha = fadeIn(t, 0.2)
+    text('KANPUR · UTTAR PRADESH', 160, 380, 30, '#b9b0ff', 700)
+    g.globalAlpha = fadeIn(t, 0.6)
+    text('Meet Sunita.', 160, 500, 120, C.text, 800)
+    g.globalAlpha = fadeIn(t, 2.6)
+    text('She runs a kirana shop. Her family has no insurance.', 160, 590, 46, C.dim, 500)
+    g.globalAlpha = fadeIn(t, 1)
+    text('Illustrative characters', 160, H - 80, 22, '#6c7896', 500)
+  } else if (s.card === 'rakesh') {
+    g.globalAlpha = fadeIn(t, 0)
+    text('WHAT HAPPENED NEXT DOOR', 160, 250, 30, '#b9b0ff', 700)
+    const rows = [
+      [0.3, C.red, '"25 saal baad paisa bhi wapas milega."', 'He was promised money back. A term plan pays nothing back.'],
+      [3.3, C.amber, 'His BP tablets never reached the form.', 'The proposal form said: no medical history.'],
+      [7.5, C.dim, 'At claim time: his word against the agent\'s.', 'Nobody could prove what was said.'],
+    ]
+    rows.forEach(([at, col, head, sub], i) => {
+      const y = 380 + i * 200
+      g.globalAlpha = fadeIn(t, at)
+      g.fillStyle = col
+      rr(160, y - 60, 10, 130, 5)
+      g.fill()
+      text(head, 210, y, 56, C.text, 700)
+      text(sub, 210, y + 56, 34, C.dim, 500)
+    })
+  } else if (s.card === 'stats') {
+    g.globalAlpha = fadeIn(t, 0.1)
+    text('3.7%', 160, 520, 240, C.text, 800)
+    g.globalAlpha = fadeIn(t, 0.8)
+    text('of India\'s GDP is insured', 175, 600, 52, C.text, 600)
+    text('World average: 7.3%  ·  Life insurance fell to 2.7% in FY25', 175, 660, 32, C.dim, 500)
+    g.globalAlpha = fadeIn(t, 3.2)
+    g.fillStyle = 'rgba(255,93,108,0.12)'
+    rr(1130, 330, 640, 330, 28)
+    g.fill()
+    text('26,667', 1180, 470, 110, C.red, 800)
+    text('mis-selling complaints', 1185, 540, 40, C.text, 600)
+    text('against life insurers in FY25, up 14%', 1185, 595, 30, C.dim, 500)
+    g.globalAlpha = fadeIn(t, 5.5)
+    text('What\'s missing is trust.', 160, 860, 60, C.text, 700)
+    g.globalAlpha = fadeIn(t, 1)
+    text('Source: IRDAI Annual Report 2024-25, as reported by Business Standard and Deccan Chronicle', 160, H - 60, 22, '#6c7896', 500)
+  } else if (s.card === 'brand' || s.card === 'end') {
+    const end = s.card === 'end'
+    const cy = end ? 400 : 470
+    g.globalAlpha = fadeIn(t, 0.1)
+    logo(W / 2 - 330, cy - 105, 130)
+    text('BimaSetu', W / 2 - 170, cy, 120, C.text, 800)
+    g.globalAlpha = fadeIn(t, 0.8)
+    text('Bharosa, on record.', W / 2, cy + 110, 64, C.green, 700, 'center')
+    g.globalAlpha = fadeIn(t, 1.6)
+    text('A silent AI witness for every insurance sale', W / 2, cy + 185, 38, C.dim, 500, 'center')
+    if (end) {
+      const items = ['Listens in the customer\'s language', 'Checks every clause', 'Locks until it\'s right', 'One sealed record for both sides']
+      items.forEach((it, i) => {
+        g.globalAlpha = fadeIn(t, 2.2 + i * 0.35)
+        const x = 230 + i * 375
+        g.fillStyle = 'rgba(124,108,255,0.14)'
+        rr(x, cy + 260, 350, 90, 18)
+        g.fill()
+        text(it, x + 175, cy + 316, 26, C.text, 600, 'center')
+      })
+      g.globalAlpha = fadeIn(t, 3.8)
+      text('Built with Google Gemini', W / 2, H - 90, 34, '#b9b0ff', 600, 'center')
+    }
+  }
+  g.restore()
+}
+
+// ---------------------------------------------------------------- frame
+function drawSeg(i, t) {
+  const s = SEGS[i]
+  const d = (SEGS[i + 1] ? SEGS[i + 1].t : END) - s.t
+  const lt = t - s.t
+  const scene = sceneAt(s.t)
+  if (s.card) drawCard(s, lt)
+  else if (s.phone) drawPhone(s, lt, scene)
+  else { drawShot(s, lt, d); caption(s, lt, scene) }
+}
+
+function progress(t) {
+  g.fillStyle = 'rgba(255,255,255,0.08)'
+  g.fillRect(0, H - 6, W, 6)
+  g.fillStyle = C.accent
+  g.fillRect(0, H - 6, W * clamp(t / END, 0, 1), 6)
+}
+
+function drawAt(t) {
+  let i = 0
+  SEGS.forEach((s, k) => { if (t >= s.t) i = k })
+  g.globalAlpha = 1
+  const FADE = 0.45
+  const lt = t - SEGS[i].t
+  if (i > 0 && lt < FADE) {
+    drawSeg(i - 1, t)
+    g.globalAlpha = ease(lt / FADE)
+    drawSeg(i, t)
+    g.globalAlpha = 1
+  } else drawSeg(i, t)
+  // fade in from black, out to black
+  const black = Math.max(clamp(1 - t / 0.8, 0, 1), clamp((t - (END - 1.2)) / 1.2, 0, 1))
+  if (black > 0) { g.fillStyle = `rgba(0,0,0,${black})`; g.fillRect(0, 0, W, H) }
+  progress(t)
+}
+
+// ---------------------------------------------------------------- record
+async function record() {
+  const ac = new AudioContext({ sampleRate: 48000 })
+  const dest = ac.createMediaStreamDestination()
+  const bufs = {}
+  for (const n of new Set(AUDIO.map((a) => a.src))) {
+    const ab = await (await fetch(`audio/${n}.wav`)).arrayBuffer()
+    bufs[n] = await ac.decodeAudioData(ab)
+  }
+  const stream = new MediaStream([...c.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()])
+  const types = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm']
+  const mime = types.find((m) => MediaRecorder.isTypeSupported(m))
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2_500_000, audioBitsPerSecond: 192_000 })
+  const chunks = []
+  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data)
+  drawAt(0)
+  rec.start(1000)
+  const t0 = ac.currentTime + 0.3
+  for (const a of AUDIO) {
+    const src = ac.createBufferSource()
+    src.buffer = bufs[a.src]
+    const gain = ac.createGain()
+    gain.gain.value = 1
+    src.connect(gain).connect(dest)
+    if (a.dur) {
+      gain.gain.setValueAtTime(1, t0 + a.t + a.dur - 0.15)
+      gain.gain.linearRampToValueAtTime(0, t0 + a.t + a.dur)
+      src.start(t0 + a.t, 0, a.dur)
+    } else src.start(t0 + a.t)
+  }
+  await new Promise((done) => {
+    const tick = () => {
+      const t = ac.currentTime - t0
+      drawAt(Math.max(0, t))
+      if (t >= END) return done()
+      requestAnimationFrame(tick)
+    }
+    tick()
+  })
+  await new Promise((r) => setTimeout(r, 400))
+  const stopped = new Promise((r) => (rec.onstop = r))
+  rec.stop()
+  await stopped
+  const blob = new Blob(chunks, { type: mime })
+  const ext = mime.startsWith('video/mp4') ? 'mp4' : 'webm'
+  const name = `bimasetu-demo.${ext}`
+  await fetch(`/save?name=${name}`, { method: 'POST', body: blob })
+  return `${name} ${mime} ${(blob.size / 1e6).toFixed(1)} MB`
+}
+
+window.ready = loadAll().then(() => drawAt(+(new URLSearchParams(location.search).get('t') || 0)))
+</script>
+</body>
+</html>

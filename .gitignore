@@ -1,3 +1,10 @@
 .claude/
 .DS_Store
 Thumbs.db
+
+# Demo video: keep the video, script, screenshots and tools; skip working files
+demo-video/chrome-profile/
+demo-video/frames/
+demo-video/out/
+demo-video/sheet.html
+demo-video/frames.html

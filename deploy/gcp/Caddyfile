@@ -1,0 +1,13 @@
+# TLS-terminating proxy for the public demo. Caddy gets and renews the
+# certificate itself. WebSockets (/ws/) pass through without extra settings.
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy web:8080 {
+		# A live sale keeps its socket open for up to an hour.
+		flush_interval -1
+		transport http {
+			read_timeout 3600s
+			write_timeout 3600s
+		}
+	}
+}

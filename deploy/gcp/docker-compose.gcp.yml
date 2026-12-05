@@ -1,0 +1,29 @@
+# Public demo on one Compute Engine VM: adds Caddy in front of the web
+# container for automatic HTTPS (Let's Encrypt) on ${DOMAIN}.
+#
+#   docker compose -f docker-compose.yml -f deploy/gcp/docker-compose.gcp.yml up -d
+#
+# DOMAIN and PUBLIC_APP_URL come from /opt/bimasetu/.env (written by
+# startup.sh). Only ports 80 and 443 are open in the firewall.
+
+services:
+  caddy:
+    image: caddy:2
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/gcp/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - web
+    restart: unless-stopped
+
+  web:
+    # Reached only through Caddy; not published on the VM.
+    ports: !reset []
+
+volumes:
+  caddy-data:

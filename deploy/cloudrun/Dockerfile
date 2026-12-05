@@ -50,17 +50,18 @@ COPY frontend/nginx/default.conf.template /tmp/default.conf.template
 RUN sed 's|${BACKEND_URL}|http://127.0.0.1:8000|' /tmp/default.conf.template \
       > /etc/nginx/conf.d/default.conf \
     && rm /tmp/default.conf.template
-COPY deploy/cloudrun/entrypoint.sh /entrypoint.sh
+COPY deploy/cloudrun/entrypoint.sh deploy/cloudrun/dbsync.py /
 
-# /data is a Cloud Storage volume on Cloud Run (see deploy.sh), so sales and
-# recordings survive the instance scaling to zero.
+# /data is a Cloud Storage volume on Cloud Run (see deploy.sh): recordings go
+# straight there. SQLite cannot run on it, so the database is on local disk
+# and dbsync.py snapshots it to /data/db; both survive scale-to-zero.
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     ENVIRONMENT=production \
     LOG_FORMAT=json \
     LOG_LEVEL=INFO \
-    DB_PATH=/data/db/bimasetu.sqlite3 \
+    DB_PATH=/tmp/db/bimasetu.sqlite3 \
     RECORDINGS_DIR=/data/recordings
 
 USER app

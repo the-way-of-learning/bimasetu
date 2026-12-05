@@ -87,7 +87,7 @@ bash deploy/cloudrun/deploy.sh      # asks once for the Gemini key (hidden)
 | ------- | --- |
 | `--min-instances=0` | No instance and no cost while nobody uses it. The first request after an idle spell waits a few seconds for a cold start. |
 | `--max-instances=1` | Live sessions are in-process state ([ADR 0004](adr/0004-single-process-state.md)). |
-| `/data` on a Cloud Storage volume | SQLite and recordings survive scale-to-zero. Fine for a demo's traffic; for real use move to a managed database and object storage. |
+| `/data` on a Cloud Storage volume | Recordings are written there. SQLite cannot run on it (`disk I/O error`), so the database is on local disk and `dbsync.py` restores it at start, snapshots it every 30 s and on shutdown. A crash loses at most 30 s. For real use, move to a managed database. |
 | `GEMINI_API_KEY` from Secret Manager | Read only by the service's own service account. |
 | `--no-cpu-throttling`, `--timeout=3600` | The pipeline keeps working between requests; a sale holds its WebSocket for up to an hour. |
 

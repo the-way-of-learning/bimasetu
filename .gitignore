@@ -1,3 +1,6 @@
 .claude/
 .DS_Store
 Thumbs.db
+
+# Demo video working files (screenshots, audio, renders)
+demo-video/

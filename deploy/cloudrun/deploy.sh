@@ -41,11 +41,21 @@ fi
 gcloud iam service-accounts describe $SA >/dev/null 2>&1 \
   || gcloud iam service-accounts create bimasetu-run \
        --display-name="BimaSetu Cloud Run"
-gcloud secrets add-iam-policy-binding gemini-api-key \
+
+# A new service account takes a few seconds to be visible to every API.
+retry() {
+  for i in 1 2 3 4 5 6; do
+    "$@" >/dev/null && return 0
+    echo "Retrying in 10 s ($i/6)..." >&2
+    sleep 10
+  done
+  return 1
+}
+retry gcloud secrets add-iam-policy-binding gemini-api-key \
   --member=serviceAccount:$SA --role=roles/secretmanager.secretAccessor \
-  --condition=None >/dev/null
-gcloud storage buckets add-iam-policy-binding gs://$BUCKET \
-  --member=serviceAccount:$SA --role=roles/storage.objectUser >/dev/null
+  --condition=None
+retry gcloud storage buckets add-iam-policy-binding gs://$BUCKET \
+  --member=serviceAccount:$SA --role=roles/storage.objectUser
 
 gcloud builds submit --config deploy/cloudrun/cloudbuild.yaml \
   --substitutions=_IMAGE=$IMAGE .

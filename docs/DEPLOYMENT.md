@@ -71,6 +71,30 @@ Secrets (`GEMINI_API_KEY`) belong in the platform's secret store (Secret
 Manager, Kubernetes Secret), injected as environment variables, never baked
 into an image. `backend/.dockerignore` keeps `.env` out of the build context.
 
+### Public demo on one Google Cloud VM
+
+`deploy/gcp/` runs the Compose stack on a Compute Engine VM with Caddy in
+front for automatic HTTPS on `<ip>.sslip.io` (a free wildcard DNS name, so no
+domain is needed). From Cloud Shell, in a project with billing enabled:
+
+```bash
+gcloud services enable compute.googleapis.com
+gcloud compute addresses create bimasetu-ip --region=asia-south1
+gcloud compute firewall-rules create bimasetu-web --allow=tcp:80,tcp:443 --target-tags=bimasetu
+gcloud compute instances create bimasetu --zone=asia-south1-a --machine-type=e2-small \
+  --image-family=debian-12 --image-project=debian-cloud --boot-disk-size=20GB \
+  --tags=bimasetu --address=bimasetu-ip \
+  --metadata=bimasetu-branch=main,startup-script-url=https://raw.githubusercontent.com/the-way-of-learning/bimasetu/main/deploy/gcp/startup.sh
+# then, once, enter the Gemini key (hidden input) and start the stack:
+gcloud compute ssh bimasetu --zone=asia-south1-a -- sudo bash /opt/bimasetu/deploy/gcp/set-key.sh
+```
+
+The startup script installs Docker, checks out the branch, and on every boot
+pulls it again and restarts the stack. The key is only ever in
+`/opt/bimasetu/backend/.env` on the VM. Anyone with the link can use the demo
+and see every sale in it, so use a separate Gemini key with a spend cap, and
+keep real customer data out of it.
+
 ## 4. Probes
 
 | Endpoint           | Container | Meaning |

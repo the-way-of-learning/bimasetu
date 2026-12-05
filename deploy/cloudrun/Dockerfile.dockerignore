@@ -1,0 +1,15 @@
+# Build context is the repo root: send only what the image needs, and never
+# secrets, local state or customer audio.
+**
+!frontend/
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/.python-version
+!backend/app/
+!deploy/cloudrun/
+frontend/node_modules/
+frontend/dist/
+**/.env
+**/.env.*
+backend/app/data/recordings/
+**/__pycache__/

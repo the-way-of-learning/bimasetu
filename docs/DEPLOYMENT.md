@@ -71,6 +71,31 @@ Secrets (`GEMINI_API_KEY`) belong in the platform's secret store (Secret
 Manager, Kubernetes Secret), injected as environment variables, never baked
 into an image. `backend/.dockerignore` keeps `.env` out of the build context.
 
+### Public demo on Cloud Run, scaled to zero (recommended for the demo)
+
+`deploy/cloudrun/` packs the whole app into **one container** (nginx serving
+the SPA and proxying `/api` and `/ws` to uvicorn on `127.0.0.1:8000`), so a
+cold start brings up one instance instead of two services in a row. From
+Cloud Shell, in a project with billing enabled:
+
+```bash
+git clone https://github.com/the-way-of-learning/bimasetu.git && cd bimasetu
+bash deploy/cloudrun/deploy.sh      # asks once for the Gemini key (hidden)
+```
+
+| Setting | Why |
+| ------- | --- |
+| `--min-instances=0` | No instance and no cost while nobody uses it. The first request after an idle spell waits a few seconds for a cold start. |
+| `--max-instances=1` | Live sessions are in-process state ([ADR 0004](adr/0004-single-process-state.md)). |
+| `/data` on a Cloud Storage volume | Recordings are written there. SQLite cannot run on it (`disk I/O error`), so the database is on local disk and `dbsync.py` restores it at start, snapshots it every 30 s and on shutdown. A crash loses at most 30 s. For real use, move to a managed database. |
+| `GEMINI_API_KEY` from Secret Manager | Read only by the service's own service account. |
+| `--no-cpu-throttling`, `--timeout=3600` | The pipeline keeps working between requests; a sale holds its WebSocket for up to an hour. |
+
+Cloud Run serves HTTPS on its `*.run.app` URL, so the microphone works with no
+extra proxy. Running it again rolls out a new revision. Anyone with the link
+can use the demo and see every sale in it: use a Gemini key with a spend cap
+and keep real customer data out.
+
 ### Public demo on one Google Cloud VM
 
 `deploy/gcp/` runs the Compose stack on a Compute Engine VM with Caddy in
